@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123d32">
+<title>ABS Delivery Organizer</title>
+<style>
+:root{--green:#176b50;--dark:#123d32;--bg:#f4f7f5;--card:#fff;--text:#17231e;--muted:#68776f;--line:#dce6df;--red:#b42318}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
+main{max-width:720px;margin:auto;padding:16px}
+header{background:linear-gradient(135deg,var(--dark),var(--green));color:white;padding:22px 18px;border-radius:20px;margin-bottom:16px}
+header h1{font-size:23px;margin:0 0 5px}header p{margin:0;color:#d8eee4;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 3px 12px #102d1d08}
+h2{font-size:17px;margin:0 0 12px}.hint{color:var(--muted);font-size:13px;line-height:1.7}
+button{border:0;border-radius:12px;padding:13px 15px;font:inherit;font-weight:700;cursor:pointer}
+.primary{background:var(--green);color:white}.secondary{background:#e9f2ed;color:var(--dark)}.danger{background:#fff0ee;color:var(--red)}
+.row{display:flex;gap:9px;flex-wrap:wrap}.row button{flex:1;min-width:130px}
+.mic{width:100%;font-size:17px;padding:17px}.mic.recording{background:#b42318;color:white}
+textarea,input{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;background:#fff;color:var(--text)}
+textarea{min-height:130px;resize:vertical;line-height:1.8}
+.status{margin-top:10px;padding:10px 12px;background:#f0f5f1;border-radius:10px;color:var(--muted);font-size:13px}
+.stats{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.stat{background:#edf5f0;padding:8px 11px;border-radius:10px;font-size:13px}
+.ship{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}.ship:last-child{border:0}
+.ship strong{display:block}.ship small{color:var(--muted)}
+.num{background:#e9f2ed;color:var(--dark);border-radius:9px;padding:6px 9px;font-weight:800;white-space:nowrap}
+input.small{width:76px;padding:8px;text-align:center}
+.editgrid{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:8px}.editgrid label{font-size:12px;color:var(--muted)}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:15px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1>ABS Delivery Organizer</h1><p>منظّم شحنات التوصيل — سجّل عناوينك ورتّبها بسهولة</p></header>
+
+<section class="card">
+<h2>١. سجّل كل العناوين بصوتك</h2>
+<p class="hint">اضغط تسجيل، واقرأ العناوين كلها. افصل بين كل شحنة بسكتة قصيرة، وقل مثلاً: «شارع خمسة، عمارة عشرة… شارع واحد، عمارة اتنين».</p>
+<button id="mic" class="primary mic">🎙️ ابدأ التسجيل</button>
+<div id="status" class="status">جاهز للتسجيل. يحتاج المتصفح إذن استخدام الميكروفون واتصال إنترنت.</div>
+</section>
+
+<section class="card">
+<h2>٢. النص المسموع أو الإدخال اليدوي</h2>
+<textarea id="transcript" placeholder="سيظهر الكلام هنا بعد التسجيل، ويمكنك الكتابة أو التعديل بنفسك..."></textarea>
+<div class="row" style="margin-top:10px">
+<button id="sort" class="primary">رتّب الشحنات</button>
+<button id="clear" class="secondary">مسح الكل</button>
+</div>
+<p class="hint">يفضل أن يحتوي كل عنوان على رقم شارع ورقم عمارة واضحين. راجع النتيجة قبل بدء التسليم.</p>
+</section>
+
+<section id="resultsCard" class="card hidden">
+<h2>٣. ترتيب التسليم</h2>
+<div class="stats" id="stats"></div>
+<div id="results"></div>
+<div class="row" style="margin-top:12px">
+<button id="copy" class="secondary">نسخ القائمة</button>
+<button id="save" class="secondary">حفظ القائمة على الجهاز</button>
+</div>
+</section>
+<footer>نسخة أولية تجريبية — راجع العناوين قبل الاعتماد عليها في التوصيل.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let recognition=null, recording=false, shipments=[];
+const status=(s)=>$('status').textContent=s;
+
+const digitMap={'٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9','۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9'};
+const words={
+'صفر':0,'واحد':1,'واحده':1,'واحدة':1,'واحده':1,'واحدعشر':11,
+'واحد':1,'واحدة':1,'واحده':1,'اتنين':2,'اثنين':2,'اثنان':2,'تنين':2,'اتنين':2,
+'تلاتة':3,'ثلاثة':3,'تلاته':3,'ثلاث':3,'اربعة':4,'أربعة':4,'اربعه':4,'أربعه':4,
+'خمسة':5,'خمسه':5,'ستة':6,'سته':6,'ست':6,'سبعة':7,'سبعه':7,'ثمانية':8,'تمانية':8,'تمانيه':8,'تسعة':9,'تسعه':9,
+'عشرة':10,'عشره':10,'عشر':10,'حداشر':11,'احدعشر':11,'اتناشر':12,'اثناشر':12,'تلتاشر':13,'تلاتاشر':13,'اربعتاشر':14,'أربعتاشر':14,'خمستاشر':15,'ستاشر':16,'سبعتاشر':17,'تمنتاشر':18,'تسعتاشر':19,
+'عشرين':20,'عشرون':20,'تلاتين':30,'ثلاثين':30,'اربعين':40,'أربعين':40,'خمسين':50,'ستين':60,'سبعين':70,'تمانين':80,'ثمانين':80,'تسعين':90
+};
+function norm(s){return s.toLowerCase().replace(/[٠-٩۰-۹]/g,c=>digitMap[c]).replace(/[،؛]/g,' ').replace(/[ـ]/g,'').replace(/[أإآ]/g,'ا').replace(/\s+/g,' ').trim();}
+function numberAt(tokens,i){
+ let t=tokens[i]; if(t===undefined)return null;
+ if(/^\d+$/.test(t))return {value:Number(t),len:1};
+ if(words[t]!==undefined){
+  let v=words[t],len=1;
+  if(v<10 && tokens[i+1]==='و' && words[tokens[i+2]]>=20){v+=words[tokens[i+2]];len=3}
+  else if(v>=20 && tokens[i+1]==='و' && words[tokens[i+2]]>0 && words[tokens[i+2]]<10){v+=words[tokens[i+2]];len=3}
+  return {value:v,len};
+ }
+ return null;
+}
+function extract(text){
+ let s=norm(text).replace(/[.!؟?]+/g,' ، ');
+ // Speech recognition often gives multiple phrase chunks. Split at pauses/punctuation first.
+ let chunks=s.split(/[،;\n]+/).map(x=>x.trim()).filter(Boolean);
+ let out=[];
+ for(const chunk of chunks){
+  const t=chunk.split(/\s+/); let street=null,building=null, streetIdx=-1, buildingIdx=-1;
+  for(let i=0;i<t.length;i++){
+   if(['شارع','الشارع'].includes(t[i])){let n=numberAt(t,i+1);if(n){street=n.value;streetIdx=i;}}
+   if(['عمارة','عماره','العمارة','العماره','عمارات'].includes(t[i])){let n=numberAt(t,i+1);if(n){building=n.value;buildingIdx=i;}}
+  }
+  // Also accept "رقم الشارع 5 رقم العمارة 10"
+  if(street===null){let i=t.findIndex(x=>x==='شارع'&&t[i+1]==='رقم'); if(i>=0){let n=numberAt(t,i+2);if(n)street=n.value;}}
+  if(street!==null && building!==null) out.push({street,building,raw:chunk});
+ }
+ return out;
+}
+function render(){
+ $('resultsCard').classList.remove('hidden');
+ $('stats').innerHTML=`<span class="stat">📦 ${shipments.length} شحنة</span><span class="stat">↕️ شارع ثم عمارة</span>`;
+ $('results').innerHTML='';
+ shipments.forEach((x,i)=>{
+  const div=document.createElement('div');div.className='ship';
+  div.innerHTML=`<div><strong>الشحنة ${i+1}</strong><small>${escapeHtml(x.raw||'عنوان مُعدّل')}</small><div class="editgrid"><label>شارع <input class="small" type="number" min="0" value="${x.street}" data-i="${i}" data-k="street"></label><label>عمارة <input class="small" type="number" min="0" value="${x.building}" data-i="${i}" data-k="building"></label></div></div><span class="num">${x.street} / ${x.building}</span>`;
+  $('results').appendChild(div);
+ });
+ $('results').querySelectorAll('input').forEach(inp=>inp.addEventListener('change',e=>{
+  const i=+e.target.dataset.i,k=e.target.dataset.k;shipments[i][k]=Math.max(0,Number(e.target.value)||0);
+  shipments.sort((a,b)=>a.street-b.street||a.building-b.building);render();
+ }));
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+$('sort').onclick=()=>{
+ const found=extract($('transcript').value);
+ if(!found.length){status('لم أستطع استخراج عنوان كامل. تأكد من قول «شارع + الرقم + عمارة + الرقم»، أو اكتب الأرقام يدوياً.');$('resultsCard').classList.add('hidden');return;}
+ shipments=found.sort((a,b)=>a.street-b.street||a.building-b.building);render();
+ const missing=$('transcript').value.split(/[،;\n]+/).filter(x=>x.trim()).length-found.length;
+ status(`تم استخراج ${found.length} شحنة وترتيبها. ${missing>0?'راجع النص؛ بعض المقاطع لم يظهر فيها رقم الشارع والعمارة معاً.':''}`);
+};
+$('clear').onclick=()=>{$('transcript').value='';shipments=[];$('resultsCard').classList.add('hidden');status('تم مسح البيانات.');};
+$('copy').onclick=async()=>{
+ const txt=shipments.map((x,i)=>`${i+1}. شارع ${x.street} — عمارة ${x.building}`).join('\n');
+ try{await navigator.clipboard.writeText(txt);status('تم نسخ قائمة الشحنات.')}catch(e){status('تعذر النسخ تلقائياً؛ يمكنك تحديد القائمة ونسخها يدوياً.')}
+};
+$('save').onclick=()=>{
+ const blob=new Blob([shipments.map((x,i)=>`${i+1}. شارع ${x.street} — عمارة ${x.building}`).join('\n')],{type:'text/plain;charset=utf-8'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='ABS-delivery-list.txt';a.click();URL.revokeObjectURL(a.href);
+};
+function setupSpeech(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){status('المتصفح لا يدعم التعرف الصوتي هنا. جرّب Chrome على أندرويد أو استخدم الإدخال اليدوي.');return null;}
+ const r=new SR();r.lang='ar-EG';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
+ let finalText='';
+ r.onstart=()=>{recording=true;$('mic').textContent='⏹ إيقاف التسجيل';$('mic').classList.add('recording');status('جاري الاستماع… اقرأ العناوين كلها مع سكتة قصيرة بين كل شحنة.');};
+ r.onresult=e=>{
+  let interim='';
+  for(let i=e.resultIndex;i<e.results.length;i++){const txt=e.results[i][0].transcript;if(e.results[i].isFinal)finalText+=' '+txt;else interim+=' '+txt;}
+  $('transcript').value=(finalText+' '+interim).trim();
+ };
+ r.onerror=e=>{status('حدثت مشكلة في التسجيل: '+e.error+'. تأكد من إذن الميكروفون والإنترنت.');};
+ r.onend=()=>{recording=false;$('mic').textContent='🎙️ ابدأ التسجيل';$('mic').classList.remove('recording');if(finalText.trim())status('انتهى التسجيل. اضغط «رتّب الشحنات» لمراجعة العناوين.');};
+ return r;
+}
+$('mic').onclick=()=>{
+ if(recording){recognition.stop();return;}
+ if(!recognition)recognition=setupSpeech();
+ if(!recognition)return;
+ try{recognition.start();}catch(e){status('التسجيل يعمل بالفعل أو يحتاج إعادة تحميل الصفحة.');}
+};
+</script>
+</body></html>
